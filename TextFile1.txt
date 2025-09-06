@@ -1,0 +1,619 @@
+        void OnMesgDefn_DebugOnly(object sender, MesgDefinitionEventArgs e)
+        {
+            if (debug == null)
+                return;
+            string s;
+            s = string.Format("OnMesgDef: Received Defn for local message #{0}, global num {1}\r\n", e.mesgDef.LocalMesgNum, e.mesgDef.GlobalMesgNum);
+            debug.Append(s);
+            //debug.Append("\tIt has {0} fields and is {1} bytes long", e.mesgDef.NumFields, e.mesgDef.GetMesgSize());
+            s = string.Format(string.Format("\tIt has {0} fields\r\n", e.mesgDef.NumFields));
+            debug.Append(s);
+            //foreach (FieldDefinition fd in e.mesgDef.GetFields())
+            //{
+            //    debug.Append(string.Format("FieldDefinition is {0}\r\n", fd));
+            //}
+        }
+
+        //OnMesgStatic: Received Mesg with global ID#20, its name is Record
+        //    Field0 Index0 ("Timestamp" Field#253) Value: 796237583 (raw value 796237583)
+        //    Field1 Index0 ("PositionLat" Field#0) Value: 581629058 (raw value 581629058)
+        //    Field2 Index0 ("PositionLong" Field#1) Value: 136444105 (raw value 136444105)
+        //    Field3 Index0 ("Distance" Field#5) Value: 8.19 (raw value 819)
+        //    Field4 Index0 ("Altitude" Field#2) Value: 371 (raw value 4355)
+        //    Field5 Index0 ("Speed" Field#6) Value: 1.483 (raw value 1483)
+        //    Field6 Index0 ("HeartRate" Field#3) Value: 79 (raw value 79)
+        //    Field7 Index0 ("Cadence" Field#4) Value: 79 (raw value 79)
+        const int TIMESTAMP = 253;
+        const int DISTANCE = 5;
+        const int SPEED = 6;
+        const int RECORD = 20;
+        const int LAP = 19;
+
+        int currentTS = 0;
+
+
+        void OnMesg(object sender, MesgEventArgs e)
+        {
+            OnMesg_Summary(e);
+
+            if (e.mesg.Num == LAP) //Record
+            {
+            }
+
+            if (e.mesg.Num == RECORD) //Record
+            {
+                //GarminPoint aGarminPoint = new GarminPoint();
+
+                int time = 0;
+                float distance = 0;
+                float speed = 0;
+                foreach (Field field in e.mesg.Fields)
+                {
+                    ExtractValue(field, TIMESTAMP, ref time);
+                    ExtractValue(field, DISTANCE, ref distance);
+                    ExtractValue(field, SPEED, ref speed);
+                }
+
+                //timestamp is offset from epoch, not start of run
+                if (currentTS == 0)
+                    currentTS = time;
+
+                /*
+                if (time > currentTS && distance > currentDS && speed > 0)
+                {
+                    int SecondsBetweenPoints = time - currentTS;
+                    aGarminPoint.Seconds = SecondsBetweenPoints;
+                    currentTS = time;
+
+                    float DistanceBetweenGPSPoints = distance - currentDS;
+                    aGarminPoint.DistanceMetersGPS = DistanceBetweenGPSPoints;
+                    currentDS = distance;
+
+                    float footpodspeedMPS = speed;
+                    aGarminPoint.FootPodSpeed = footpodspeedMPS;
+
+                    double FootpodDistanceMeters = footpodspeedMPS * SecondsBetweenPoints;
+                    aGarminPoint.DistanceMetersFootpod = FootpodDistanceMeters;
+
+                    OverallScale.Points.Add(aGarminPoint);
+                    aScale.Points.Add(aGarminPoint);
+                }
+                */
+
+            }
+
+        }
+
+
+        private void ExtractValue(Field f, int num, ref int value)
+        {
+            if (f.Num == num)
+            {
+                for (int j = 0; j < f.GetNumValues(); j++)
+                {
+                    if (f.GetValue(j) is uint)
+                    {
+                        uint tmp = (uint)f.GetValue(j);
+                        value = (int)tmp;
+                    }
+                }
+            }
+        }
+        private void ExtractValue(Field f, int num, ref float value)
+        {
+            if (f.Num == num)
+            {
+                for (int j = 0; j < f.GetNumValues(); j++)
+                {
+                    if (f.GetValue(j) is float)
+                    {
+                        value = (float)f.GetValue(j);
+                    }
+                }
+            }
+        }
+
+        SortedDictionary<int, string> Summary = new SortedDictionary<int, string>();
+        Dictionary<int, Dictionary<System.DateTime, float>> Data = new Dictionary<int, Dictionary<System.DateTime, float>>();
+
+        public String GetSummary()
+        {
+            string retval = "";
+            foreach(KeyValuePair<int, string> kvp in Summary)
+            {
+                retval += kvp.Value + "\n";
+            }
+            return retval;
+        }
+
+        //    Field0 Index0 ("Timestamp" Field#253) Value: 796237583 (raw value 796237583)
+        private void OnMesg_Summary(MesgEventArgs e)
+        {
+            if (debug == null)
+                return;
+            debug.Append(String.Format("OnMesg: Received Mesg with global ID#{0}, its name is {1}", e.mesg.Num, e.mesg.Name));
+
+            foreach (Field field in e.mesg.Fields)
+            {
+                for (int j = 0; j < field.GetNumValues(); j++)
+                {
+                    String s = String.Format("Field {0} Index {1} (\"{2}\" Field #{4}) Value: {3} (raw value {5})",
+                        0, j, field.GetName(), field.GetValue(j), field.Num, field.GetRawValue(j));
+                    if (!Summary.ContainsKey(field.Num))
+                    {
+                        Summary.Add(field.Num, s);
+                        Data.Add(field.Num, new Dictionary<System.DateTime, float>());
+                    }
+                    //Data.Add[field.Num].add()
+                    debug.Append(s);
+                }
+            }
+
+            foreach (var field in e.mesg.DeveloperFields)
+            {
+                for (int j = 0; j < field.GetNumValues(); j++)
+                {
+                    String s = String.Format("Field {0} Index {1} (\"{2}\" Field #{4}) Value: {3} (raw value {5})",
+                        0, j, field.GetName(), field.GetValue(j), field.Num, field.GetRawValue(j));
+                    if (!Summary.ContainsKey(field.Num))
+                    {
+                        Summary.Add(field.Num, s);
+                        Data.Add(field.Num, new Dictionary<System.DateTime, float>());
+                    }
+                    //Data.Add[field.Num].add()
+                    debug.Append(s);
+                    //Console.WriteLine("\tDeveloper{0} Field#{1} Index{2} (\"{3}\") Value: {4} (raw value {5})",
+                    //    devField.DeveloperDataIndex,
+                    //    devField.Num,
+                    //    j,
+                    //    devField.Name,
+                    //    devField.GetValue(j),
+                    //    devField.GetRawValue(j));
+                }
+            }
+
+        }
+
+        void OnFileIDMesg(object sender, MesgEventArgs e)
+        {
+            if (debug == null)
+                return;
+            debug.Append(String.Format("FileIdHandler: Received {1} Mesg with global ID#{0}", e.mesg.Num, e.mesg.Name));
+            FileIdMesg myFileId = (FileIdMesg)e.mesg;
+            try
+            {
+                debug.Append(String.Format("\tType: {0}", myFileId.GetType()));
+                debug.Append(String.Format("\tManufacturer: {0}", myFileId.GetManufacturer()));
+                debug.Append(String.Format("\tProduct: {0}", myFileId.GetProduct()));
+                debug.Append(String.Format("\tSerialNumber {0}", myFileId.GetSerialNumber()));
+                debug.Append(String.Format("\tNumber {0}", myFileId.GetNumber()));
+                Dynastream.Fit.DateTime dtTime = new Dynastream.Fit.DateTime(myFileId.GetTimeCreated().GetTimeStamp());
+
+            }
+            catch (FitException exception)
+            {
+                debug.Append(String.Format("\tOnFileIDMesg Error {0}", exception.Message));
+                debug.Append(String.Format("\t{0}", exception.InnerException));
+            }
+        }
+        void OnUserProfileMesg(object sender, MesgEventArgs e)
+        {
+            if (debug == null)
+                return;
+            debug.Append(String.Format("UserProfileHandler: Received {1} Mesg, it has global ID#{0}", e.mesg.Num, e.mesg.Name));
+            UserProfileMesg myUserProfile = (UserProfileMesg)e.mesg;
+            try
+            {
+                debug.Append(String.Format("\tFriendlyName \"{0}\"", Encoding.UTF8.GetString(myUserProfile.GetFriendlyName())));
+                debug.Append(String.Format("\tGender {0}", myUserProfile.GetGender().ToString()));
+                debug.Append(String.Format("\tAge {0}", myUserProfile.GetAge()));
+                debug.Append(String.Format("\tWeight  {0}", myUserProfile.GetWeight()));
+            }
+            catch (FitException exception)
+            {
+                debug.Append(String.Format("\tOnUserProfileMesg Error {0}", exception.Message));
+                debug.Append(String.Format("\t{0}", exception.InnerException));
+            }
+        }
+
+
+		        private void Test()
+        {
+            GraphPane myPane = zedGraphControl1.GraphPane;
+
+            // Set the titles and axis labels
+            myPane.Title.Text = "Demonstration of Multi Y Graph";
+            myPane.XAxis.Title.Text = "Time, s";
+
+            PointPairList aList = new PointPairList();
+
+            int i = 1;
+            foreach (ProcessFIT aProcessFIT in fits)
+            {
+                foreach (KeyValuePair<string, Dictionary<System.DateTime, double>> kvp in aProcessFIT.data)
+                {
+                    int t = 0;
+                    foreach (KeyValuePair<System.DateTime, double> kvp2 in kvp.Value)
+                    {
+                        double time = t++; // new XDate(kvp2.Key);
+                        aList.Add(time, kvp2.Value);
+                    }
+                    LineItem myCurve;
+                    myCurve = myPane.AddCurve(kvp.Key,
+                        aList, Color.Black, SymbolType.Triangle);
+                    // Fill the symbols with white
+                    myCurve.Symbol.Fill = new Fill(Color.White);
+                    // Associate this curve with the Y2 axis
+                    myCurve.IsY2Axis = true;
+                    // Associate this curve with the second Y2 axis
+                    myCurve.YAxisIndex = i;
+                }
+            }
+
+
+            // Show the x axis grid
+            myPane.XAxis.MajorGrid.IsVisible = true;
+
+            myPane.YAxis.IsVisible = false;
+
+            i = 1;
+            foreach (ProcessFIT aProcessFIT in fits)
+            {
+                foreach (KeyValuePair<string, Dictionary<System.DateTime, double>> kvp in aProcessFIT.data)
+                {
+                    Y2Axis yAxis4 = new Y2Axis("Axis " + i); // kvp.Key);
+                    yAxis4.IsVisible = true;
+                    myPane.Y2AxisList.Add(yAxis4);
+                    // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+                    yAxis4.MajorTic.IsInside = false;
+                    yAxis4.MinorTic.IsInside = false;
+                    yAxis4.MajorTic.IsOpposite = false;
+                    yAxis4.MinorTic.IsOpposite = false;
+                    // Align the Y2 axis labels so they are flush to the axis
+                    yAxis4.Scale.Align = AlignP.Inside;
+                    yAxis4.Type = AxisType.Log;
+                    yAxis4.Scale.Min = 100;
+                }
+            }
+
+            // Fill the axis background with a gradient
+            myPane.Chart.Fill = new Fill(Color.White, Color.LightGoldenrodYellow, 45.0f);
+
+            zedGraphControl1.AxisChange();
+        }
+/*
+        public void CreateYAxis(Chart chart, ChartArea area, Series series, float axisOffset, float labelsSize)
+        {
+            // Create new chart area for original series
+            ChartArea areaSeries = chart.ChartAreas.Add("ChartArea_" + series.Name);
+            areaSeries.BackColor = Color.Transparent;
+            areaSeries.BorderColor = Color.Transparent;
+            areaSeries.Position.FromRectangleF(area.Position.ToRectangleF());
+            areaSeries.InnerPlotPosition.FromRectangleF(area.InnerPlotPosition.ToRectangleF());
+            areaSeries.AxisX.MajorGrid.Enabled = false;
+            areaSeries.AxisX.MajorTickMark.Enabled = false;
+            areaSeries.AxisX.LabelStyle.Enabled = false;
+            areaSeries.AxisY.MajorGrid.Enabled = false;
+            areaSeries.AxisY.MajorTickMark.Enabled = false;
+            areaSeries.AxisY.LabelStyle.Enabled = false;
+            areaSeries.AxisY.IsStartedFromZero = area.AxisY.IsStartedFromZero;
+
+            series.ChartArea = areaSeries.Name;
+
+            // Create new chart area for axis
+            ChartArea areaAxis = chart.ChartAreas.Add("AxisY_" + series.ChartArea);
+            areaAxis.BackColor = Color.Transparent;
+            areaAxis.BorderColor = Color.Transparent;
+            areaAxis.Position.FromRectangleF(chart.ChartAreas[series.ChartArea].Position.ToRectangleF());
+            areaAxis.InnerPlotPosition.FromRectangleF(chart.ChartAreas[series.ChartArea].InnerPlotPosition.ToRectangleF());
+
+            // Create a copy of specified series
+            Series seriesCopy = chart.Series.Add(series.Name + "_Copy");
+            seriesCopy.ChartType = series.ChartType;
+            foreach (DataPoint point in series.Points)
+            {
+                seriesCopy.Points.AddXY(point.XValue, point.YValues[0]);
+            }
+
+            // Hide copied series
+            seriesCopy.IsVisibleInLegend = false;
+            seriesCopy.Color = Color.Transparent;
+            seriesCopy.BorderColor = Color.Transparent;
+            seriesCopy.ChartArea = areaAxis.Name;
+
+            // Disable grid lines & tickmarks
+            areaAxis.AxisX.LineWidth = 0;
+            areaAxis.AxisX.MajorGrid.Enabled = false;
+            areaAxis.AxisX.MajorTickMark.Enabled = false;
+            areaAxis.AxisX.LabelStyle.Enabled = false;
+            areaAxis.AxisY.MajorGrid.Enabled = false;
+            areaAxis.AxisY.IsStartedFromZero = area.AxisY.IsStartedFromZero;
+
+            // Adjust area position
+            areaAxis.Position.X -= axisOffset;
+            areaAxis.InnerPlotPosition.X += labelsSize;
+        }
+        */
+
+        private void Test2()
+        {
+            GraphPane myPane = zedGraphControl1.GraphPane;
+
+            // Set the titles and axis labels
+            myPane.Title.Text = "Demonstration of Multi Y Graph";
+            myPane.XAxis.Title.Text = "Time, s";
+            //myPane.YAxis.Title.Text = "Velocity, m/s";
+            //myPane.Y2Axis.Title.Text = "Acceleration, m/s2";
+
+            // Make up some data points based on the Sine function
+            //PointPairList vList = new PointPairList();
+            //PointPairList aList = new PointPairList();
+            //PointPairList dList = new PointPairList();
+            PointPairList eList = new PointPairList();
+            PointPairList xList = new PointPairList();
+
+            // Fabricate some data values
+            for (int i = 0; i < 30; i++)
+            {
+                double time = (double)i;
+                double acceleration = 2.0;
+                double velocity = acceleration * time;
+                double distance = acceleration * time * time / 2.0;
+                double energy = 100.0 * velocity * velocity / 2.0;
+                //aList.Add(time, acceleration);
+                //vList.Add(time, velocity);
+                eList.Add(time, energy);
+                //dList.Add(time, distance);
+                xList.Add(time, distance * energy * energy);
+            }
+
+            // Generate a red curve with diamond symbols, and "Velocity" in the legend
+            LineItem myCurve;
+
+            /*
+            myCurve = myPane.AddCurve("Velocity",
+                vList, Color.Red, SymbolType.Diamond);
+            // Fill the symbols with white
+            myCurve.Symbol.Fill = new Fill(Color.White);
+            */
+
+            /*
+            // Generate a blue curve with circle symbols, and "Acceleration" in the legend
+            myCurve = myPane.AddCurve("Acceleration",
+                aList, Color.Blue, SymbolType.Circle);
+            // Fill the symbols with white
+            myCurve.Symbol.Fill = new Fill(Color.White);
+            // Associate this curve with the Y2 axis
+            myCurve.IsY2Axis = true;
+            */
+
+            /*
+            // Generate a green curve with square symbols, and "Distance" in the legend
+            myCurve = myPane.AddCurve("Distance",
+                dList, Color.Green, SymbolType.Square);
+            // Fill the symbols with white
+            myCurve.Symbol.Fill = new Fill(Color.White);
+            // Associate this curve with the second Y axis
+            myCurve.YAxisIndex = 1;
+            */
+
+            // Generate a Black curve with triangle symbols, and "Energy" in the legend
+            myCurve = myPane.AddCurve("Energy",
+                eList, Color.Black, SymbolType.Triangle);
+            // Fill the symbols with white
+            myCurve.Symbol.Fill = new Fill(Color.White);
+            // Associate this curve with the Y2 axis
+            myCurve.IsY2Axis = true;
+            // Associate this curve with the second Y2 axis
+            myCurve.YAxisIndex = 1;
+
+
+            myCurve = myPane.AddCurve("EnergyXX",
+                xList, Color.Gray, SymbolType.Triangle);
+            // Fill the symbols with white
+            myCurve.Symbol.Fill = new Fill(Color.White);
+            // Associate this curve with the Y2 axis
+            myCurve.IsY2Axis = true;
+            // Associate this curve with the second Y2 axis
+            myCurve.YAxisIndex = 2;
+
+
+
+            // Show the x axis grid
+            myPane.XAxis.MajorGrid.IsVisible = true;
+
+            myPane.YAxis.IsVisible = false;
+            /*
+            // Make the Y axis scale red
+            myPane.YAxis.Scale.FontSpec.FontColor = Color.Red;
+            myPane.YAxis.Title.FontSpec.FontColor = Color.Red;
+            // turn off the opposite tics so the Y tics don't show up on the Y2 axis
+            myPane.YAxis.MajorTic.IsOpposite = false;
+            myPane.YAxis.MinorTic.IsOpposite = false;
+            // Don't display the Y zero line
+            myPane.YAxis.MajorGrid.IsZeroLine = false;
+            // Align the Y axis labels so they are flush to the axis
+            myPane.YAxis.Scale.Align = AlignP.Inside;
+            myPane.YAxis.Scale.Max = 100;
+            */
+
+            /*
+            // Enable the Y2 axis display
+            myPane.Y2Axis.IsVisible = true;
+            // Make the Y2 axis scale blue
+            myPane.Y2Axis.Scale.FontSpec.FontColor = Color.Blue;
+            myPane.Y2Axis.Title.FontSpec.FontColor = Color.Blue;
+            // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+            myPane.Y2Axis.MajorTic.IsOpposite = false;
+            myPane.Y2Axis.MinorTic.IsOpposite = false;
+            // Display the Y2 axis grid lines
+            myPane.Y2Axis.MajorGrid.IsVisible = true;
+            // Align the Y2 axis labels so they are flush to the axis
+            myPane.Y2Axis.Scale.Align = AlignP.Inside;
+            myPane.Y2Axis.Scale.Min = 1.5;
+            myPane.Y2Axis.Scale.Max = 3;
+            */
+
+            /*
+            // Create a second Y Axis, green
+            YAxis yAxis3 = new YAxis("Distance, m");
+            myPane.YAxisList.Add(yAxis3);
+            yAxis3.Scale.FontSpec.FontColor = Color.Green;
+            yAxis3.Title.FontSpec.FontColor = Color.Green;
+            yAxis3.Color = Color.Green;
+            // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+            yAxis3.MajorTic.IsInside = false;
+            yAxis3.MinorTic.IsInside = false;
+            yAxis3.MajorTic.IsOpposite = false;
+            yAxis3.MinorTic.IsOpposite = false;
+            // Align the Y2 axis labels so they are flush to the axis
+            yAxis3.Scale.Align = AlignP.Inside;
+            */
+
+            Y2Axis yAxis4 = new Y2Axis("Energy");
+            yAxis4.IsVisible = true;
+            myPane.Y2AxisList.Add(yAxis4);
+            // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+            yAxis4.MajorTic.IsInside = false;
+            yAxis4.MinorTic.IsInside = false;
+            yAxis4.MajorTic.IsOpposite = false;
+            yAxis4.MinorTic.IsOpposite = false;
+            // Align the Y2 axis labels so they are flush to the axis
+            yAxis4.Scale.Align = AlignP.Inside;
+            yAxis4.Type = AxisType.Log;
+            yAxis4.Scale.Min = 100;
+
+
+
+            Y2Axis yAxis5 = new Y2Axis("EnergyXXX");
+            yAxis5.IsVisible = true;
+            myPane.Y2AxisList.Add(yAxis5);
+            // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+            yAxis5.MajorTic.IsInside = false;
+            yAxis5.MinorTic.IsInside = false;
+            yAxis5.MajorTic.IsOpposite = false;
+            yAxis5.MinorTic.IsOpposite = false;
+            // Align the Y2 axis labels so they are flush to the axis
+            yAxis5.Scale.Align = AlignP.Inside;
+            yAxis5.Type = AxisType.Log;
+            yAxis5.Scale.Min = 100;
+
+            // Fill the axis background with a gradient
+            myPane.Chart.Fill = new Fill(Color.White, Color.LightGoldenrodYellow, 45.0f);
+
+            zedGraphControl1.AxisChange();
+        }
+
+        private void Test3()
+        {
+            GraphPane myPane = zedGraphControl1.GraphPane;
+
+            // Set the titles and axis labels
+            myPane.Title.Text = "Demonstration of Multi Y Graph";
+            myPane.XAxis.Title.Text = "Time, s";
+            myPane.XAxis.Title.FontSpec.Size = 4;
+            myPane.IsFontsScaled = true;
+
+            //myPane.CalcScaleFactor() = true;
+
+            // Generate a red curve with diamond symbols, and "Velocity" in the legend
+            LineItem myCurve;
+
+            // Generate a Black curve with triangle symbols, and "Energy" in the legend
+
+
+            int x = 1;
+            foreach (ProcessFIT aProcessFIT in fits)
+            {
+                foreach (KeyValuePair<string, Dictionary<System.DateTime, double>> kvp in aProcessFIT.data)
+                {
+                    int t = 0;
+                    PointPairList aList = new PointPairList();
+                    foreach (KeyValuePair<System.DateTime, double> kvp2 in kvp.Value)
+                    {
+                        double time = t++; // new XDate(kvp2.Key);
+                        aList.Add(time, kvp2.Value);
+                    }
+                    myCurve = myPane.AddCurve("Energy",
+                    aList, Color.Black, SymbolType.Triangle);
+                    // Fill the symbols with white
+                    myCurve.Symbol.Fill = new Fill(Color.White);
+                    // Associate this curve with the Y2 axis
+                    myCurve.IsY2Axis = true;
+                    // Associate this curve with the second Y2 axis
+                    myCurve.YAxisIndex = x++;
+                }
+            }
+
+
+/*
+            for (int i = 1; i <= 2; i++)
+            {
+                PointPairList yList = new PointPairList();
+                for (int j = 0; j < 30; j++)
+                {
+                    yList.Add(j, i*j);
+                }
+
+
+                myCurve = myPane.AddCurve("Energy",
+                yList, Color.Black, SymbolType.Triangle);
+                // Fill the symbols with white
+                myCurve.Symbol.Fill = new Fill(Color.White);
+                // Associate this curve with the Y2 axis
+                myCurve.IsY2Axis = true;
+                // Associate this curve with the second Y2 axis
+                myCurve.YAxisIndex = i;
+            }
+            */
+
+
+
+            // Show the x axis grid
+            myPane.XAxis.MajorGrid.IsVisible = true;
+
+            myPane.YAxis.IsVisible = false;
+
+            /*
+            int y = 1;
+            foreach (ProcessFIT aProcessFIT in fits)
+            {
+                foreach (KeyValuePair<string, Dictionary<System.DateTime, double>> kvp in aProcessFIT.data)
+                {
+                    Y2Axis yAxis4 = new Y2Axis("Energy " + (y++));
+                    yAxis4.IsVisible = true;
+                    myPane.Y2AxisList.Add(yAxis4);
+                    // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+                    yAxis4.MajorTic.IsInside = false;
+                    yAxis4.MinorTic.IsInside = false;
+                    yAxis4.MajorTic.IsOpposite = false;
+                    yAxis4.MinorTic.IsOpposite = false;
+                    // Align the Y2 axis labels so they are flush to the axis
+                    yAxis4.Scale.Align = AlignP.Inside;
+                    yAxis4.Type = AxisType.Log;
+                    yAxis4.Scale.Min = 100;
+                }
+            }
+            */
+
+           for (int i = 1; i <= 5; i++)
+            {
+                Y2Axis yAxis4 = new Y2Axis("Energy " + i);
+                yAxis4.IsVisible = true;
+                myPane.Y2AxisList.Add(yAxis4);
+                // turn off the opposite tics so the Y2 tics don't show up on the Y axis
+                yAxis4.MajorTic.IsInside = false;
+                yAxis4.MinorTic.IsInside = false;
+                yAxis4.MajorTic.IsOpposite = false;
+                yAxis4.MinorTic.IsOpposite = false;
+                // Align the Y2 axis labels so they are flush to the axis
+                yAxis4.Scale.Align = AlignP.Inside;
+                yAxis4.Type = AxisType.Log;
+                yAxis4.Scale.Min = 100;
+            }
+            // Fill the axis background with a gradient
+            myPane.Chart.Fill = new Fill(Color.White, Color.LightGoldenrodYellow, 45.0f);
+
+            zedGraphControl1.AxisChange();
+        }
+
